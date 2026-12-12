@@ -274,8 +274,12 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
             const isRentalOccupied = slot.isRentalPool;
 
             const doorIsLocked = slot.doorStatus === 'locked';
-            const toggleLabel = doorIsLocked ? 'Unlock' : 'Lock';
-            const toggleCommand: SlotCommand = doorIsLocked
+            // While a withdrawal is pending, always offer Unlock (even if the
+            // door reports "unlocked") so admins can re-send it if it didn't open.
+            const forceUnlockOnly = Boolean(slot.awaitingWithdrawal);
+            const showUnlock = doorIsLocked || forceUnlockOnly;
+            const toggleLabel = showUnlock ? 'Unlock' : 'Lock';
+            const toggleCommand: SlotCommand = showUnlock
               ? { forceUnlock: true }
               : { forceLock: true };
 
@@ -424,35 +428,33 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
                         01 / Device
                       </div>
 
-                      {!slot.awaitingWithdrawal && (
-                        <button
-                          onClick={() =>
-                            onShowConfirmation(
-                              () => {
-                                onSendCommand(slot.slotIdentifier, toggleCommand);
-                                window.setTimeout(() => {
-                                  void refreshStatus();
-                                }, 1500);
-                              },
-                              `${toggleLabel} Slot?`,
-                              `Are you sure you want to ${doorIsLocked ? 'unlock' : 'lock'} slot ${slot.slotIdentifier}?`,
-                              false
-                            )
-                          }
-                          disabled={isRentalOccupied || Boolean(pendingCommand)}
-                          title={
-                            isRentalOccupied
-                              ? 'Rental batteries are handled with Rental Withdrawal.'
-                              : `Currently ${slot.doorStatus || 'unknown'}`
-                          }
-                          className={`${actionButtonBase} ${doorIsLocked
-                            ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200 hover:bg-emerald-600/35 focus-visible:ring-emerald-400'
-                            : 'border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/35 focus-visible:ring-rose-400'
-                            }`}
-                        >
-                          {toggleLabel}
-                        </button>
-                      )}
+                      <button
+                        onClick={() =>
+                          onShowConfirmation(
+                            () => {
+                              onSendCommand(slot.slotIdentifier, toggleCommand);
+                              window.setTimeout(() => {
+                                void refreshStatus();
+                              }, 1500);
+                            },
+                            `${toggleLabel} Slot?`,
+                            `Are you sure you want to ${showUnlock ? 'unlock' : 'lock'} slot ${slot.slotIdentifier}?`,
+                            false
+                          )
+                        }
+                        disabled={isRentalOccupied || Boolean(pendingCommand)}
+                        title={
+                          isRentalOccupied
+                            ? 'Rental batteries are handled with Rental Withdrawal.'
+                            : `Currently ${slot.doorStatus || 'unknown'}`
+                        }
+                        className={`${actionButtonBase} ${showUnlock
+                          ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200 hover:bg-emerald-600/35 focus-visible:ring-emerald-400'
+                          : 'border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/35 focus-visible:ring-rose-400'
+                          }`}
+                      >
+                        {toggleLabel}
+                      </button>
 
                       {slot.telemetry?.relayOn === true ? (
                         <button
