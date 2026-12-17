@@ -199,6 +199,29 @@ export interface DashboardSummary {
   activeStations: number;
   totalSwaps: number;
   activeSessions: number;
-  swapVolumeTrend: { time: string; swaps: number }[];
+  totalUsers: number;
+
+  todayTransactions: number;
+  todayRevenue: number;
+  monthRevenue: number;
+  monthTransactions: number;
+
+  averageRevenuePerUser?: number;
+
+  userGrowth?: {
+    newUsers: number;
+    previousPeriodNewUsers: number;
+    growthRate: number;
+  };
+
+  // Backend returns these points as { name, val }.
+  swapVolumeTrend: { name: string; val: number }[];
+
+  revenueByBooth?: {
+    name: string;
+    boothUid: string;
+    revenue: number;
+  }[];
+
   batteryUsage: { name: string; value: number }[];
 }

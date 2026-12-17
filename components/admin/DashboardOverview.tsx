@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { PieChart, Pie, Cell, Bar, ResponsiveContainer, Tooltip, BarChart, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { StatsResponse, BreakdownByStatus, BreakdownBySessionType, DashboardSummary, DailyTrend } from '../../types';
 import SwapVolumeTrend from './dashboard/SwapVolumeTrend';
@@ -15,16 +15,47 @@ interface DashboardOverviewProps {
   } | null;
 }
 
+/** Trend points may arrive as backend {name, val} or legacy {time, swaps}. */
+type TrendItem = {
+  time?: string;
+  swaps?: number;
+  name?: string;
+  val?: number;
+};
+
+type SafeSummaryData = Omit<DashboardSummary, 'swapVolumeTrend'> & {
+  todayTransactions?: number;
+  todayRevenue?: number;
+  totalUsers?: number;
+  swapVolumeTrend: TrendItem[];
+};
+
 const DashboardOverview: React.FC<DashboardOverviewProps> = ({ summaryData, statsData, statusTrend, breakdowns }) => {
   // Ensure summaryData has fallback values - Moved to top to fix "used before declaration"
-  const safeSummaryData = summaryData || {
+  const safeSummaryData: SafeSummaryData = {
     totalRevenue: 0,
     activeStations: 0,
     totalSwaps: 0,
     activeSessions: 0,
+    todayTransactions: 0,
+    todayRevenue: 0,
+    monthRevenue: 0,
+    monthTransactions: 0,
+    totalUsers: 0,
     swapVolumeTrend: [],
     batteryUsage: [],
+    ...(summaryData ?? {}),
   };
+
+  console.log('DashboardOverview: safeSummaryData', safeSummaryData);
+
+  // Normalize both backend {name, val} and legacy {time, swaps} trend shapes.
+  // Keep both key sets so the chart works regardless of which dataKeys it uses.
+  const trend = safeSummaryData.swapVolumeTrend.map((item: TrendItem) => {
+    const name = item.name ?? item.time ?? '';
+    const val = item.val ?? item.swaps ?? 0;
+    return { name, val, time: name, swaps: val };
+  });
 
   // Use stats data if available, otherwise fall back to mock data
   const successfulSwaps = statsData?.summary.completed ?? (summaryData ? Math.floor((summaryData.totalSwaps ?? 0) * 0.92) : 0);
@@ -60,30 +91,33 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({ summaryData, stat
         {/* TOP CARDS */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="bg-gray-800 p-6 rounded-xl border border-gray-700">
-            <p className="text-gray-400 text-xs uppercase">Total Revenue (Monthly)</p>
+            <p className="text-gray-400 text-xs camelcase">Revenue (This Month)</p>
             <p className="text-3xl font-bold mt-2">
-              {summaryData ? `KES ${(safeSummaryData.totalRevenue ?? 0).toLocaleString()}` : "..."}
+              {summaryData ? `KES ${(safeSummaryData.monthRevenue ?? 0).toLocaleString()}` : "..."}
             </p>
-            <span className="text-gray-500 text-xs">Current Month</span>
           </div>
           <div className="bg-gray-800 p-6 rounded-xl border border-gray-700">
-            <p className="text-gray-400 text-xs uppercase">Active Stations</p>
+            <p className="text-gray-400 text-xs camelcase">Today&apos;s Revenue</p>
+            <p className="text-3xl font-bold mt-2">
+              {summaryData ? `KES ${(safeSummaryData.todayRevenue ?? 0).toLocaleString()}` : "..."}
+            </p>
+            
+          </div>
+          <div className="bg-gray-800 p-6 rounded-xl border border-gray-700">
+            <p className="text-gray-400 text-xs camelcase">Active Stations</p>
             <p className="text-3xl font-bold mt-2">{safeSummaryData.activeStations ?? "..."}</p>
-            <span className="text-blue-500 text-xs">100% Uptime</span>
           </div>
           <div className="bg-gray-800 p-6 rounded-xl border border-gray-700">
-            <p className="text-gray-400 text-xs uppercase">Total Swaps</p>
+            <p className="text-gray-400 text-xs camelcase">Total Monthly Swaps</p>
             <p className="text-3xl font-bold mt-2">
               {(safeSummaryData.totalSwaps ?? 0).toLocaleString()}
             </p>
-            <span className="text-emerald-500 text-xs">↑ 124 this week</span>
           </div>
           <div className="bg-gray-800 p-6 rounded-xl border border-gray-700">
-            <p className="text-gray-400 text-xs uppercase">Active Sessions</p>
+            <p className="text-gray-400 text-xs camelcase">Active Charging Sessions</p>
             <p className="text-3xl font-bold mt-2 text-yellow-500">
               {safeSummaryData.activeSessions ?? "..."}
             </p>
-            <span className="text-gray-500 text-xs">Currently Charging</span>
           </div>
          {/* Stats API enhanced cards */}
          {statsData && (
@@ -146,7 +180,7 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({ summaryData, stat
                </ResponsiveContainer>
              </div>
             ) : (
-              <SwapVolumeTrend swapVolumeTrend={safeSummaryData.swapVolumeTrend || []} />
+              <SwapVolumeTrend swapVolumeTrend={trend} />
            )}
          </div>
 

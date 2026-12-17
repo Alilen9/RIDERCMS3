@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { BatteryType, SystemLog, Battery, Booth, DashboardSummary } from '../types';
-import {  deleteBooth, getDashboardSummary } from '../services/adminService';
+import { deleteBooth, getDashboardSummary } from '../services/adminService';
 import { useSummaryStats, useStatusTrend, useBreakdowns } from '../hooks/useStats';
 import { parseAdminWorkspace, buildAdminDashboardPath, AdminWorkspaceParams } from '../utils/adminWorkspace';
 import { saveLastVisitedPath } from '../utils/lastVisitedPath';
@@ -149,17 +149,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout }) => {
   useEffect(() => {
     const fetchSummary = async () => {
       try {
-        const data = await getDashboardSummary() as any;
-        // Map service data keys (name/val) to centralized type keys (time/swaps)
-        // to ensure compatibility with the DashboardOverview component and charts.
-        const mappedData: DashboardSummary = {
-          ...data,
-          swapVolumeTrend: (data.swapVolumeTrend || []).map((item: any) => ({
-            time: item.time || item.name,
-            swaps: item.swaps ?? item.val
-          }))
-        };
-        setSummaryData(mappedData);
+        // Backend already returns swapVolumeTrend as { name, val }, which is
+        // the canonical DashboardSummary shape in ../types.
+        // todayRevenue / monthRevenue come from the same backend helper
+        // (utils/revenue.js) the Payments section uses, so no client merge needed.
+        const data = await getDashboardSummary();
+        setSummaryData(data);
       } catch (err) {
         toast.error("Failed to load dashboard summary.");
       }

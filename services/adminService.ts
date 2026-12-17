@@ -1,5 +1,9 @@
 import apiClient from '../client/apiClient';
-import { Booth, UserRole } from '../types';
+import { Booth, DashboardSummary, UserRole } from '../types';
+
+// Re-export so existing consumers of `adminService.DashboardSummary` keep working.
+// The canonical definition now lives in `../types`.
+export type { DashboardSummary } from '../types';
 
 /**
  * =========================================================
@@ -836,45 +840,30 @@ export const inviteOperator = async (
  * =========================================================
  */
 
-export interface DashboardSummary {
-  totalRevenue: number;
-  activeStations: number;
-  totalSwaps: number;
-  activeSessions: number;
-  totalUsers: number;
-
-  swapVolumeTrend: {
-    name: string;
-    val: number;
-  }[];
-
-  batteryUsage: {
-    name: string;
-    value: number;
-  }[];
-}
-
 /**
  * Fetches dashboard summary.
+ * Date range is optional; omitted params preserve the previous no-arg behaviour.
  */
-export const getDashboardSummary =
-  async (): Promise<DashboardSummary> => {
-    try {
-      const response =
-        await apiClient.get<DashboardSummary>(
-          '/admin/dashboard-summary'
-        );
-
-      return response.data;
-    } catch (error) {
-      console.error(
-        'Failed to fetch dashboard summary:',
-        error
+export const getDashboardSummary = async (
+  params?: { startDate?: string; endDate?: string }
+): Promise<DashboardSummary> => {
+  try {
+    const response =
+      await apiClient.get<DashboardSummary>(
+        '/admin/dashboard-summary',
+        params ? { params } : undefined
       );
 
-      throw error;
-    }
-  };
+    return response.data;
+  } catch (error) {
+    console.error(
+      'Failed to fetch dashboard summary:',
+      error
+    );
+
+    throw error;
+  }
+};
 
 /**
  * =========================================================
@@ -1034,6 +1023,8 @@ export interface ListPaymentsResponse {
   payments: AdminPayment[];
   total: number;
   totalSuccessfulAmount: number;
+  todaySuccessfulAmount: number;
+  monthSuccessfulAmount: number;
 }
 
 export interface PaymentFilters {
