@@ -6,7 +6,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 
 import { Booth } from '@/types';
 
-import { getBooths, deleteBooth, getBoothStatus, AdminBoothStatus, sendSlotCommand, SlotCommand, resetBoothSlots, deleteBoothSlot, updateSlotStatus, reconcileSlotDeposit, withdrawRentalBattery, convertExistingBatteryToRental } from '../../../services/adminService';
+import { getBooths, deleteBooth, getBoothStatus, AdminBoothStatus, sendSlotCommand, SlotCommand, resetBoothSlots, getResetBlockers, deleteBoothSlot, updateSlotStatus, reconcileSlotDeposit, withdrawRentalBattery, convertExistingBatteryToRental } from '../../../services/adminService';
 
 import ConfirmationModal from '../ConfirmationModal';
 
@@ -222,6 +222,17 @@ const BoothManagement: React.FC<BoothManagementProps> = ({ onNavigate, initialDe
 
 
 
+  // Refresh the booth list without the loading spinner / error banner, so the periodic
+  // poll keeps slot owners and statuses current (it used to load once and go stale).
+  const refreshBoothsSilently = useCallback(async () => {
+    try {
+      const response = await getBooths();
+      setBooths(response.booths);
+    } catch (err) {
+      console.error('Silent booth list refresh failed:', err);
+    }
+  }, []);
+
   const fetchBoothStatuses = useCallback(async () => {
 
     try {
@@ -246,21 +257,29 @@ const BoothManagement: React.FC<BoothManagementProps> = ({ onNavigate, initialDe
 
 
 
+  // Riders can lock the door at any time after opening it (no limit). While any slot has
+  // a deposit in progress, refresh every 8s so the name/relay appear promptly.
+  const hasDepositInProgress = boothStatuses.some((b) =>
+    b.slots?.some((s) => s.depositInProgress)
+  );
+
   useEffect(() => {
 
-    // Set up a periodic refresh for booth statuses every 30 seconds
+    // Periodic refresh for booth statuses: 30s normally, 8s while a deposit is in progress
 
     const statusRefreshInterval = setInterval(() => {
 
       fetchBoothStatuses();
 
-    }, 30000); // 30 seconds
+      void refreshBoothsSilently();
+
+    }, hasDepositInProgress ? 8000 : 30000);
 
 
 
     return () => clearInterval(statusRefreshInterval);
 
-  }, [fetchBoothStatuses]);
+  }, [fetchBoothStatuses, refreshBoothsSilently, hasDepositInProgress]);
 
 
 
@@ -318,6 +337,38 @@ const BoothManagement: React.FC<BoothManagementProps> = ({ onNavigate, initialDe
 
 
 
+  /**
+   * Resets slots, asking the admin to confirm when the server reports a rider has a
+   * deposit in progress or a battery in the slot. Returns false if the admin declines.
+   */
+  const resetWithConfirmation = async (boothUid: string, slotIdentifier?: string): Promise<boolean> => {
+    try {
+      await resetBoothSlots(boothUid, slotIdentifier);
+      return true;
+    } catch (error) {
+      const blockers = getResetBlockers(error);
+      if (!blockers) throw error;
+
+      const details = blockers
+        .map((b) =>
+          `• ${b.slotIdentifier}: ${
+            b.reason === 'deposit_in_progress'
+              ? 'rider opened the door and has not locked it yet (no time limit)'
+              : 'a rider\'s battery is in the slot'
+          }${b.userName ? ` (${b.userName})` : ''}`
+        )
+        .join('\n');
+
+      const confirmed = window.confirm(
+        `Resetting will fail the active session and free the slot while a battery may still be inside:\n\n${details}\n\nReset anyway?`
+      );
+      if (!confirmed) return false;
+
+      await resetBoothSlots(boothUid, slotIdentifier, true);
+      return true;
+    }
+  };
+
   const handleResetSlots = async (boothToReset: Booth) => {
 
 
@@ -326,9 +377,17 @@ const BoothManagement: React.FC<BoothManagementProps> = ({ onNavigate, initialDe
 
     try {
 
-      await resetBoothSlots(boothToReset.booth_uid);
+      const done = await resetWithConfirmation(boothToReset.booth_uid);
 
       toast.dismiss(loadingToast);
+
+      if (!done) {
+
+        toast('Reset cancelled.');
+
+        return;
+
+      }
 
       toast.success('All slots have been reset successfully!');
 
@@ -354,9 +413,17 @@ const BoothManagement: React.FC<BoothManagementProps> = ({ onNavigate, initialDe
 
     try {
 
-      await resetBoothSlots(booth.booth_uid, slotIdentifier);
+      const done = await resetWithConfirmation(booth.booth_uid, slotIdentifier);
 
       toast.dismiss(loadingToast);
+
+      if (!done) {
+
+        toast('Reset cancelled.');
+
+        return;
+
+      }
 
       toast.success(`Slot ${slotIdentifier} has been reset successfully!`);
 
@@ -858,7 +925,7 @@ const BoothManagement: React.FC<BoothManagementProps> = ({ onNavigate, initialDe
 
         <BoothDetailView
 
-          booth={boothForDetails}
+          booth={booths.find(b => b.booth_uid === boothForDetails.booth_uid) ?? boothForDetails}
 
           boothStatus={boothStatuses.find(bs => bs.boothUid === boothForDetails.booth_uid)}
 

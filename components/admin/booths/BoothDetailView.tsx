@@ -107,6 +107,9 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
 }) => {
   const refreshStatusRef = React.useRef(onRefreshStatus);
   const refreshInFlightRef = React.useRef(false);
+  const hasDepositInProgress = Boolean(
+    boothStatus?.slots?.some((s) => s.depositInProgress)
+  );
 
   React.useEffect(() => {
     refreshStatusRef.current = onRefreshStatus;
@@ -129,14 +132,16 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
   React.useEffect(() => {
     void refreshStatus();
 
+    // Riders can lock the door at any time (no limit); while any deposit is in progress
+    // refresh fast so the name and relay appear as soon as the server has them.
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refreshStatus();
       }
-    }, 30000);
+    }, hasDepositInProgress ? 8000 : 30000);
 
     return () => window.clearInterval(interval);
-  }, [booth.booth_uid, refreshStatus]);
+  }, [booth.booth_uid, refreshStatus, hasDepositInProgress]);
 
   const handleConvertToRental = (
     slotIdentifier: string,
@@ -184,16 +189,26 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
           (adminSlot.chargeLevel !== null
             ? { chargeLevel: adminSlot.chargeLevel }
             : null),
-        userName:
-          adminSlot.userName || liveSlot?.userName || liveSlot?.batteryOwner,
-        userPhone: adminSlot.userPhone || liveSlot?.userPhone || null,
+        // The live status endpoint is polled every 8-30s; the admin booth list is a
+        // snapshot that can be minutes/hours old. When live data exists it is
+        // authoritative (a null live name means "no owner", NOT "fall back to the
+        // old name") — otherwise a previous rider's name outlived their deposit
+        // until a hard refresh.
+        userName: liveSlot
+          ? liveSlot.userName ?? null
+          : adminSlot.userName || null,
+        userPhone: liveSlot
+          ? liveSlot.userPhone ?? null
+          : adminSlot.userPhone || null,
 
         pendingManualUnlock: liveSlot?.pendingManualUnlock || false,
-        awaitingWithdrawal:
-          adminSlot.awaitingWithdrawal === true ||
-          liveSlot?.awaitingWithdrawal === true,
-        isRentalPool:
-          adminSlot.isRentalPool === true || liveSlot?.isRentalPool === true,
+        awaitingWithdrawal: liveSlot
+          ? liveSlot.awaitingWithdrawal === true
+          : adminSlot.awaitingWithdrawal === true,
+        depositInProgress: liveSlot?.depositInProgress ?? null,
+        isRentalPool: liveSlot
+          ? liveSlot.isRentalPool === true
+          : adminSlot.isRentalPool === true,
         batteryUid: adminSlot.batteryUid ?? null,
         hasPhysicalBattery: liveSlot?.battery?.isOccupied === true,
         telemetry: liveSlot?.telemetry,
@@ -366,6 +381,16 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
                     {slot.awaitingWithdrawal ? (
                       <span className="bg-amber-900/50 border border-amber-700/50 text-amber-300 text-xs font-bold px-2 py-0.5 rounded">
                         Awaiting Withdrawal
+                      </span>
+                    ) : slot.depositInProgress ? (
+                      <span
+                        className="bg-sky-900/50 border border-sky-700/50 text-sky-300 text-xs font-bold px-2 py-0.5 rounded"
+                        title="The rider opened the door and has not locked it yet. There is no time limit, so do not reset the slot unless the rider has abandoned it."
+                      >
+                        Deposit in progress
+                        {slot.depositInProgress.userName ? ` · ${slot.depositInProgress.userName}` : ''}
+                        {' · '}
+                        {formatTimeAgo(slot.depositInProgress.startedAt)}
                       </span>
                     ) : slot.isRentalPool ? (
                       <span className="bg-purple-900/50 border border-purple-700/50 text-purple-300 text-xs font-bold px-2 py-0.5 rounded">

@@ -66,6 +66,8 @@ export interface AdminBoothStatus {
     pendingManualUnlock?: boolean;
     isRentalPool?: boolean;
     awaitingWithdrawal?: boolean;
+    /** A rider has opened the door and has not locked it yet (there is no time limit). */
+    depositInProgress?: { startedAt: string; userName: string | null } | null;
 
     battery: {
       isOccupied: boolean;
@@ -787,16 +789,35 @@ export const simulateConfirmPayment = async (
  */
 export const resetBoothSlots = async (
   boothUid: string,
-  slotIdentifier?: string
+  slotIdentifier?: string,
+  force = false
 ): Promise<void> => {
-  await apiClient.post(
-    `/admin/booths/${boothUid}/reset-slots`,
-    slotIdentifier
-      ? {
-        slotIdentifier,
-      }
-      : {}
-  );
+  await apiClient.post(`/admin/booths/${boothUid}/reset-slots`, {
+    ...(slotIdentifier ? { slotIdentifier } : {}),
+    ...(force ? { force: true } : {}),
+  });
+};
+
+export interface ResetBlocker {
+  slotIdentifier: string;
+  sessionId: number;
+  reason: 'deposit_in_progress' | 'rider_battery_present';
+  userName: string | null;
+  since: string;
+}
+
+/**
+ * Returns the blockers when the server refused a reset (HTTP 409 requiresForce),
+ * or null for any other error.
+ */
+export const getResetBlockers = (error: unknown): ResetBlocker[] | null => {
+  const response = (error as {
+    response?: { status?: number; data?: { requiresForce?: boolean; blockers?: ResetBlocker[] } };
+  })?.response;
+  if (response?.status === 409 && response.data?.requiresForce) {
+    return response.data.blockers ?? [];
+  }
+  return null;
 };
 
 /**

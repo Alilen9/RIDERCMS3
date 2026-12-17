@@ -13,6 +13,23 @@ const apiClient = axios.create({
 });
 
 /**
+ * Cache key URL: the path plus its query params, ignoring the `_` cache-buster.
+ * The key used to be the bare path, so two requests with different params (page
+ * offsets, filters) within the TTL were served each other's data. `_` is excluded on
+ * purpose: it changes every call and would defeat the short de-duplication window
+ * (and grow the cache without bound).
+ */
+function cacheUrl(config: { url?: string; params?: Record<string, unknown> }): string | undefined {
+  const { _: _buster, ...rest } = config.params ?? {};
+  const query = Object.keys(rest)
+    .filter((k) => rest[k] !== undefined && rest[k] !== null)
+    .sort()
+    .map((k) => `${k}=${String(rest[k])}`)
+    .join('&');
+  return query ? `${config.url}?${query}` : config.url;
+}
+
+/**
  * Axios request interceptor.
  * Attaches Firebase auth token, and handles in-memory caching + ETag/304.
  */
@@ -25,7 +42,7 @@ apiClient.interceptors.request.use(
     }
 
     if (config.method?.toLowerCase() === 'get') {
-      const cached = requestCache.get(config.method, config.url);
+      const cached = requestCache.get(config.method, cacheUrl(config));
       if (cached) {
         config.adapter = () => Promise.resolve({
           data: cached.data,
@@ -38,7 +55,7 @@ apiClient.interceptors.request.use(
         return config;
       }
 
-      const entry = requestCache.getEntry(config.method, config.url);
+      const entry = requestCache.getEntry(config.method, cacheUrl(config));
       if (entry?.etag) {
         config.headers['If-None-Match'] = entry.etag;
       }
@@ -59,7 +76,7 @@ apiClient.interceptors.response.use(
       const etag = response.headers['etag'];
       requestCache.set(
         response.config.method,
-        response.config.url,
+        cacheUrl(response.config),
         response.data,
         typeof etag === 'string' ? etag : undefined
       );
@@ -69,9 +86,9 @@ apiClient.interceptors.response.use(
   async (error) => {
     if (error.response?.status === 304 && error.response.config.method?.toLowerCase() === 'get') {
       const config = error.response.config;
-      const entry = requestCache.getEntry(config.method, config.url);
+      const entry = requestCache.getEntry(config.method, cacheUrl(config));
       if (entry) {
-        requestCache.set(config.method, config.url, entry.data, entry.etag);
+        requestCache.set(config.method, cacheUrl(config), entry.data, entry.etag);
         return Promise.resolve({
           data: entry.data,
           status: 200,
