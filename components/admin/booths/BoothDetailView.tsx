@@ -195,10 +195,14 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
         // old name") — otherwise a previous rider's name outlived their deposit
         // until a hard refresh.
         userName: liveSlot
-          ? liveSlot.userName ?? null
+          ? liveSlot.battery?.isOccupied === false
+            ? null
+            : liveSlot.userName ?? null
           : adminSlot.userName || null,
         userPhone: liveSlot
-          ? liveSlot.userPhone ?? null
+          ? liveSlot.battery?.isOccupied === false
+            ? null
+            : liveSlot.userPhone ?? null
           : adminSlot.userPhone || null,
 
         pendingManualUnlock: liveSlot?.pendingManualUnlock || false,
@@ -378,7 +382,7 @@ const BoothDetailView: React.FC<BoothDetailViewProps> = ({
                   <div className="flex justify-between text-sm items-center gap-2">
                     <span className="text-gray-500 flex-shrink-0">Rented By</span>
 
-                    {slot.awaitingWithdrawal ? (
+                    {slot.hasPhysicalBattery !== true && slot.doorStatus === 'open' && !slot.depositInProgress && Boolean(slot.telemetry) ? (<span className="bg-rose-900/50 border border-rose-700/50 text-rose-300 text-xs font-bold px-2 py-0.5 rounded" title="The slot is empty but its door is still open. It clears once the rider closes the door.">Door open</span>) : slot.awaitingWithdrawal ? (
                       <span className="bg-amber-900/50 border border-amber-700/50 text-amber-300 text-xs font-bold px-2 py-0.5 rounded">
                         Awaiting Withdrawal
                       </span>
