@@ -8,6 +8,7 @@ interface SessionFiltersBarProps {
 
 const SessionFiltersBar: React.FC<SessionFiltersBarProps> = ({ filters, onFilterChange }) => {
   const update = (key: keyof SessionFilters, value: string) => {
+    // `value` is a plain string from form controls; manualFilter is validated by the <select> options.
     onFilterChange({ ...filters, [key]: value });
   };
 
@@ -42,6 +43,15 @@ const SessionFiltersBar: React.FC<SessionFiltersBarProps> = ({ filters, onFilter
             <option value="completed">Completed</option>
             <option value="failed">Failed</option>
             <option value="cancelled">Cancelled</option>
+          </select>
+          <select
+            value={filters.manualFilter || ''}
+            onChange={(e) => update('manualFilter', e.target.value)}
+            className="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+          >
+            <option value="">All Origins</option>
+            <option value="manual">Manual withdrawals (all admins)</option>
+            <option value="mine">My manual withdrawals</option>
           </select>
         </div>
       </div>

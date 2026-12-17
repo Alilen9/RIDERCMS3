@@ -69,13 +69,15 @@ const UserManagement: React.FC = () => {
 
     toast.promise(promise, {
       loading: 'Deleting user...',
-      success: () => {
+      success: (result) => {
         if (userForDetails?.uid === userId) {
           setShowUserDetail(false);
           setUserForDetails(null);
         }
         fetchUsers();
-        return 'User deleted successfully.';
+        return result?.softDeleted
+          ? result.message || 'User deactivated (history preserved).'
+          : 'User deleted successfully.';
       },
       error: (err: any) =>
         err.response?.data?.error || 'Failed to delete user.',

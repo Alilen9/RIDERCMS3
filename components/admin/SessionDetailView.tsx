@@ -245,7 +245,11 @@ const SessionDetailView: React.FC<SessionDetailViewProps> = ({
               </button>
             )}
 
-          {onDelete && (
+          {onDelete &&
+            !(
+              session.isManual &&
+              !['pending', 'failed', 'cancelled'].includes(session.status)
+            ) && (
             <button
               onClick={() => onDelete(session)}
               className="flex items-center gap-2 px-4 py-2 bg-red-600/10 text-red-500 border border-red-600/20 hover:bg-red-600 hover:text-white rounded-xl font-bold text-sm transition-all duration-200"
@@ -495,6 +499,11 @@ const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
                 <div className="space-y-4">
                   <DetailRow
+                    label="Name"
+                    value={session.userName || 'N/A'}
+                  />
+
+                  <DetailRow
                     label="Email Address"
                     value={session.userEmail || 'Guest User'}
                   />
@@ -503,6 +512,17 @@ const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                     label="Customer Type"
                     value="Standard Rider"
                   />
+
+                  {session.isManual && (
+                    <DetailRow
+                      label="Manual withdrawal by"
+                      value={
+                        session.initiatedByName ||
+                        session.initiatedByEmail ||
+                        'Admin (unknown — recorded before attribution)'
+                      }
+                    />
+                  )}
                 </div>
               </div>
 

@@ -22,6 +22,14 @@ import { format } from 'date-fns';
 
 const SESSIONS_PER_PAGE = 10;
 
+/**
+ * Manual withdrawals that were paid/started/completed are audit records and
+ * are protected from deletion (the backend enforces this too).
+ */
+const isDeleteProtected = (session: AdminSession): boolean =>
+  !!session.isManual &&
+  !['pending', 'failed', 'cancelled'].includes(session.status);
+
 interface SessionManagementProps {
   onNavigateToBooth?: (boothUid: string) => void;
   onNavigateToUser?: (email: string) => void;
@@ -236,6 +244,7 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
     debouncedSearchTerm,
     filters.status,
     filters.sessionType,
+    filters.manualFilter,
     filters.boothUid,
     filters.slotIdentifier,
     filters.dateFrom,
@@ -262,6 +271,13 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
   const handleDeleteSession = (
     session: AdminSession
   ) => {
+    if (isDeleteProtected(session)) {
+      toast.error(
+        'Manual withdrawals are kept as an audit record and cannot be deleted.'
+      );
+      return;
+    }
+
     setModalState({
       isOpen: true,
       title: 'Confirm Session Deletion',
@@ -288,6 +304,7 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
           },
 
           error: (err: any) =>
+            err.response?.data?.error ||
             err.response?.data?.message ||
             'Failed to delete session.',
         }
@@ -678,7 +695,7 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
 
                 <div className="overflow-x-auto">
 
-                  <table className="w-full text-left min-w-[1000px]">
+                  <table className="w-full text-left min-w-[820px]">
 
                     <thead className="bg-gray-900/70 text-gray-400 text-xs uppercase">
 
@@ -686,10 +703,6 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
 
                         <th className="px-4 py-3">
                           User
-                        </th>
-
-                        <th className="px-4 py-3">
-                          Phone
                         </th>
 
                         <th className="px-4 py-3">
@@ -737,10 +750,6 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
                               </td>
 
                               <td className="px-4 py-3">
-                                <div className="h-4 bg-gray-700 rounded w-24" />
-                              </td>
-
-                              <td className="px-4 py-3">
                                 <div className="h-4 bg-gray-700 rounded w-1/2" />
                               </td>
 
@@ -777,21 +786,20 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
                               className="hover:bg-gray-800/60"
                             >
 
-                              {/* USER */}
-
-                              <td className="px-4 py-3 text-gray-300">
-                                {session.userEmail ||
-                                  'N/A'}
-                              </td>
-
-                              {/* PHONE */}
+                              {/* USER (name + contact icons) */}
 
                               <td className="px-4 py-3">
+                                <div className="text-gray-200 font-medium leading-tight">
+                                  {session.userName ||
+                                    session.userEmail ||
+                                    'N/A'}
+                                </div>
 
                                 {session.userPhoneNumber ? (
-
-                                  <div className="flex items-center gap-2">
-
+                                  <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
+                                    <span className="font-mono">
+                                      {session.userPhoneNumber}
+                                    </span>
                                     <a
                                       href={`tel:${session.userPhoneNumber}`}
                                       title="Call"
@@ -799,17 +807,8 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
                                       target="_blank"
                                       rel="noopener noreferrer"
                                     >
-
-                                      <Phone
-                                        size={16}
-                                      />
-
+                                      <Phone size={14} />
                                     </a>
-
-                                    <span className="text-gray-600">
-                                      |
-                                    </span>
-
                                     <a
                                       href={`https://wa.me/${session.userPhoneNumber.replace(
                                         /[^0-9]/g,
@@ -820,29 +819,27 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
                                       target="_blank"
                                       rel="noopener noreferrer"
                                     >
-
-                                      <MessageCircle
-                                        size={16}
-                                      />
-
+                                      <MessageCircle size={14} />
                                     </a>
-
                                   </div>
-
                                 ) : (
-
-                                  <span className="text-gray-500 text-xs">
-                                    N/A
-                                  </span>
-
+                                  <div className="mt-1 text-xs text-gray-500">
+                                    No phone
+                                  </div>
                                 )}
-
                               </td>
 
                               {/* TYPE */}
 
                               <td className="px-4 py-3 capitalize">
-                                {session.sessionType}
+                                <div className="flex items-center gap-2">
+                                  <span>{session.sessionType}</span>
+                                  {session.isManual && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                      Manual
+                                    </span>
+                                  )}
+                                </div>
                               </td>
 
                               {/* STATUS */}
@@ -891,21 +888,25 @@ const SessionManagement: React.FC<SessionManagementProps> = ({
                                     View
                                   </button>
 
-                                  <span className="text-gray-600">
-                                    |
-                                  </span>
+                                  {!isDeleteProtected(session) && (
+                                    <>
+                                      <span className="text-gray-600">
+                                        |
+                                      </span>
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleDeleteSession(
-                                        session
-                                      )
-                                    }
-                                    className="text-red-500 hover:text-red-400 text-xs font-semibold hover:underline"
-                                  >
-                                    Delete
-                                  </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleDeleteSession(
+                                            session
+                                          )
+                                        }
+                                        className="text-red-500 hover:text-red-400 text-xs font-semibold hover:underline"
+                                      >
+                                        Delete
+                                      </button>
+                                    </>
+                                  )}
 
                                   {session.sessionType === 'withdrawal' &&
                                     session.status === 'failed' && (

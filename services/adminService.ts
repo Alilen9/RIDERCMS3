@@ -491,11 +491,13 @@ export const setUserStatus = async (
  */
 export const deleteUser = async (
   userId: string
-): Promise<void> => {
+): Promise<{ softDeleted?: boolean; message?: string }> => {
   try {
-    await apiClient.delete(
-      `/admin/users/${userId}`
-    );
+    const response = await apiClient.delete<{
+      softDeleted?: boolean;
+      message?: string;
+    }>(`/admin/users/${userId}`);
+    return response.data;
   } catch (error) {
     console.error(
       `Failed to delete user ${userId}:`,
@@ -891,6 +893,8 @@ export interface AdminSession {
 
   userEmail: string | null;
 
+  userName?: string | null;
+
   userPhoneNumber: string | null;
 
   boothUid: string | null;
@@ -898,6 +902,16 @@ export interface AdminSession {
   slotIdentifier: string | null;
 
   batteryUid: string | null;
+
+  /** True when an admin created this withdrawal via a manual-withdraw flow. */
+  isManual?: boolean;
+
+  /** Firebase UID of the admin who initiated it (null for legacy rows). */
+  initiatedBy?: string | null;
+
+  initiatedByName?: string | null;
+
+  initiatedByEmail?: string | null;
 }
 
 export interface UpdateAdminSessionData {
@@ -926,6 +940,8 @@ export interface SessionFilters {
   dateFrom?: string;
   dateTo?: string;
   userId?: string;
+  /** '' = all sessions, 'manual' = all manual withdrawals, 'mine' = manual withdrawals I initiated. */
+  manualFilter?: '' | 'manual' | 'mine';
 }
 
 /**
@@ -937,6 +953,7 @@ export const getSessions = async (
   filters?: SessionFilters
 ): Promise<ListSessionsResponse> => {
   try {
+    const { manualFilter, ...restFilters } = filters ?? {};
     const response =
       await apiClient.get<ListSessionsResponse>(
         '/admin/sessions',
@@ -944,7 +961,9 @@ export const getSessions = async (
           params: {
             limit,
             offset,
-            ...filters,
+            ...restFilters,
+            ...(manualFilter === 'manual' ? { manual: 'true' } : {}),
+            ...(manualFilter === 'mine' ? { mine: 'true' } : {}),
           },
         }
       );
